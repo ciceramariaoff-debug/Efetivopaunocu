@@ -1,0 +1,108 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bar:#10211fee;--panel:#f4f7f6;--ink:#14231f;--hi:#f2b84b;--size:52px}
+*{box-sizing:border-box;margin:0;font-family:sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+body{height:100vh;overflow:hidden;color:var(--ink)}
+#desk{height:calc(100vh - 56px);padding:12px;display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,96px);grid-auto-columns:80px;justify-content:start;overflow:auto}
+.app{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;width:100%;color:inherit;overflow:hidden}
+.app img,.app i{width:var(--size);height:var(--size);font:28px/var(--size) sans-serif}
+.app span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#desk .app{color:#fff;text-shadow:0 1px 3px #000}
+#bar{position:fixed;bottom:0;left:0;right:0;height:56px;background:var(--bar);display:flex;align-items:center;gap:8px;padding:0 10px;color:#fff}
+#bar button{background:none;border:0;color:#fff;font-size:24px;min-width:44px;height:44px}
+#bar #go{background:var(--hi);color:var(--ink);border-radius:8px}
+#clock{margin-left:auto;font-size:13px;text-align:right;white-space:pre}
+.panel{position:fixed;left:8px;right:8px;bottom:64px;top:40px;background:var(--panel);border-radius:14px;padding:14px;display:none;flex-direction:column;gap:12px;overflow:auto}
+.panel.on{display:flex}
+input,select,.row{font-size:15px;padding:12px;border:1px solid #c5d2ce;border-radius:8px;background:#fff;width:100%;text-align:left;color:var(--ink)}
+#all{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 4px;align-content:start;flex:1;overflow:auto}
+#user{display:flex;align-items:center;gap:10px;border:0;background:none;text-align:left;color:var(--ink)}
+#av{width:40px;height:40px;border-radius:50%;background:var(--hi);display:grid;place-items:center;font-weight:bold}
+#tour{position:fixed;inset:0;background:#14433d;color:#fff;display:none;flex-direction:column;justify-content:center;gap:18px;padding:32px}
+#tour.on{display:flex}#tour h1{font-size:30px}#tour p{font-size:17px;line-height:1.5}
+#tour button{padding:14px;border:0;border-radius:8px;background:var(--hi);font-size:16px}
+#msg{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:8px;display:none}
+</style></head><body>
+<div id="desk"></div>
+<div class="panel" id="start">
+  <input id="q" placeholder="Pesquisar apps">
+  <div id="all"></div>
+  <button id="user"><div id="av"></div><div id="who"></div></button>
+</div>
+<div class="panel" id="cfg">
+  <h2>Configurações</h2>
+  <label>Seu nome<input id="name"></label>
+  <label>Papel de parede<select id="wall"><option value="0">Mar</option><option value="1">Entardecer</option><option value="2">Noite</option></select></label>
+  <label>Tamanho dos ícones<select id="size"><option value="44px">Pequeno</option><option value="52px">Médio</option><option value="62px">Grande</option></select></label>
+  <button class="row" onclick="A.pickAccount()">Escolher conta Google</button>
+  <button class="row" onclick="A.homeSettings()">Usar como tela inicial</button>
+  <button class="row" onclick="A.connect()">Conectar Shizuku</button>
+  <button class="row" onclick="A.desktop()">Ativar janelas flutuantes</button>
+  <button class="row" onclick="A.settings()">Configurações do Android</button>
+  <button class="row" onclick="tour(0)">Ver tutorial de novo</button>
+  <p>Segure um app para ver atalhos, abrir em janela ou fixar.</p>
+</div>
+<nav id="bar">
+  <button id="go" onclick="toggle('start')" aria-label="Menu iniciar">▤</button>
+  <button onclick="A.store()" aria-label="Play Store">🛍️</button>
+  <button onclick="toggle('cfg')" aria-label="Configurações">⚙️</button>
+  <div id="clock"></div>
+</nav>
+<div id="tour"><h1></h1><p></p><button></button></div>
+<div class="panel" id="menu"></div>
+<div id="msg"></div>
+<script>
+const A=window.Android, $=id=>document.getElementById(id);
+const get=(k,d)=>JSON.parse(localStorage.getItem(k))??d, set=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let apps=[];
+const walls=['linear-gradient(160deg,#1d6f66,#0c2b3a)','linear-gradient(160deg,#d9795d,#4a2a55)','linear-gradient(160deg,#27324a,#07090f)'];
+function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';setTimeout(()=>m.style.display='none',2000)}
+function item(name,icon,tap,hold){
+  const b=document.createElement('button');b.className='app';
+  const i=document.createElement(icon.length>4?'img':'i');
+  if(icon.length>4)i.src='data:image/png;base64,'+icon;else i.textContent=icon;
+  const s=document.createElement('span');s.textContent=name;b.append(i,s);b.onclick=tap;
+  if(hold)b.oncontextmenu=e=>{e.preventDefault();hold()};
+  return b;
+}
+function pin(p){const l=get('pins',[]);const has=l.includes(p);set('pins',has?l.filter(x=>x!==p):[...l,p]);toast(has?'Removido':'Fixado na área de trabalho');draw()}
+function menu(a){
+  const row=(t,f)=>{const b=document.createElement('button');b.className='row';b.textContent=t;b.onclick=()=>{closeAll();f()};return b};
+  const h=document.createElement('h2');h.textContent=a.n;
+  closeAll();
+  $('menu').replaceChildren(h,row('Abrir',()=>A.open(a.p)),row('Abrir em janela',()=>A.window(a.p)),
+    ...JSON.parse(A.shortcuts(a.p)).map(s=>row(s.l,()=>A.shortcut(a.p,s.id))),
+    row(get('pins',[]).includes(a.p)?'Tirar da área de trabalho':'Fixar na área de trabalho',()=>pin(a.p)),
+    row('Informações do app',()=>A.info(a.p)),row('Fechar',()=>{}));
+  $('menu').classList.add('on');
+}
+function draw(){
+  const app=a=>item(a.n,a.i,()=>{closeAll();A.open(a.p)},()=>menu(a));
+  $('desk').replaceChildren(item('Play Store','🛍️',()=>A.store()),item('Config','⚙️',()=>toggle('cfg')),
+    ...apps.filter(a=>get('pins',[]).includes(a.p)).map(app));
+  const q=$('q').value.toLowerCase();
+  $('all').replaceChildren(...apps.filter(a=>a.n.toLowerCase().includes(q)).map(app));
+}
+function style(){
+  document.body.style.background=walls[get('wall',0)];
+  document.documentElement.style.setProperty('--size',get('size','52px'));
+  const e=A.email(), n=get('name','')||e.split('@')[0]||'Usuário';
+  $('av').textContent=n[0].toUpperCase();
+  $('who').textContent=n+(e?' ('+e+')':' (toque para escolher a conta)');
+}
+function refresh(){apps=JSON.parse(A.apps());style();draw()}
+function closeAll(){document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'))}
+function toggle(id){const open=$(id).classList.contains('on');closeAll();if(!open)$(id).classList.add('on')}
+function tick(){const d=new Date();$('clock').textContent=d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'\n'+d.toLocaleDateString('pt-BR')}
+const steps=[['Bem-vindo ao Desk Doze','Sua área de trabalho no celular.'],['Menu iniciar','O botão amarelo mostra todos os seus apps. Segure um para ver as opções.'],['Seu perfil','Toque no perfil, no menu iniciar, para escolher sua conta Google.'],['Tela inicial','Em Configurações, toque em “Usar como tela inicial”.']];
+function tour(n){
+  closeAll();const t=$('tour');
+  if(n>=steps.length){t.classList.remove('on');set('done',true);return}
+  t.classList.add('on');t.children[0].textContent=steps[n][0];t.children[1].textContent=steps[n][1];
+  t.children[2].textContent=n<steps.length-1?'Próximo':'Começar';t.children[2].onclick=()=>tour(n+1);
+}
+for(const k of ['name','wall','size']){$(k).value=get(k,$(k).value);$(k).onchange=()=>{set(k,k==='wall'?+$(k).value:$(k).value);style()}}
+$('q').oninput=draw;$('user').onclick=()=>A.pickAccount();
+tick();setInterval(tick,10000);refresh();if(!get('done',false))tour(0);
+</script></body></html>
